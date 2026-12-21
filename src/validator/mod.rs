@@ -330,7 +330,10 @@ impl std::fmt::Display for ValidatorError {
                 )
             }
             ValidatorError::Schema(SchemaError::TooManyPatterns) => {
-                write!(f, "Schema exceeds maximum number of patterns (65535)")
+                write!(
+                    f,
+                    "Schema exceeds a limit on patterns, name classes, datatypes or datatype values"
+                )
             }
         }
     }
@@ -681,7 +684,7 @@ impl<S: Sink> Engine<S> {
     }
 
     fn enable_coverage(&mut self) {
-        let compile_time_count = self.schema.inner.borrow().patterns.len() as u16;
+        let compile_time_count = self.schema.inner.borrow().patterns.len() as u32;
         let word_count = (compile_time_count as usize).div_ceil(64);
         self.schema.compile_time_count = compile_time_count;
         self.schema.coverage = Some((0..word_count).map(|_| Cell::new(0)).collect());
@@ -1553,7 +1556,7 @@ impl Explainer<'_> {
             ValidatorError::Schema(SchemaError::TooManyPatterns) => {
                 diagnostics.push(codemap_diagnostic::Diagnostic {
                     level: codemap_diagnostic::Level::Error,
-                    message: "Schema exceeds maximum number of patterns (65535)".to_string(),
+                    message: err.to_string(),
                     code: None,
                     spans: vec![],
                 });
@@ -2777,7 +2780,7 @@ mod tests {
     // position in every ancestor.  In this schema the position within each `e` depends on
     // whether the child `e` was preceded by `a` or `b`, so every distinct path from the root
     // yields a new chain, and a full binary tree of modest depth (far below MAX_ELEMENT_DEPTH)
-    // visits enough distinct paths to exhaust the 16-bit pattern table.
+    // visits enough distinct paths to exhaust the pattern table.
     const WIDE_SCHEMA: &str = "
         start = e
         e = element e { ((element a { empty }, e?, element a { empty })
@@ -2807,7 +2810,7 @@ mod tests {
     #[test]
     fn exhausting_patterns_is_reported() {
         // The document is valid, so it must not be reported as invalid against the schema.
-        let errors = validate_doc(WIDE_SCHEMA, &wide(16)).unwrap_err();
+        let errors = validate_doc(WIDE_SCHEMA, &wide(17)).unwrap_err();
         assert!(
             matches!(&errors[..], [super::ValidatorError::TooManyDerivedPatterns]),
             "{} errors, first: {:?}",

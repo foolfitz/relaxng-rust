@@ -7,7 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::hash::Hash;
 use std::io;
 
-pub(crate) const MAX_PATTERNS: usize = 1 << 16;
+pub(crate) const MAX_PATTERNS: usize = 1 << 20;
 
 /// Validation needed a new pattern when the pattern table was already full.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,7 +19,7 @@ pub enum SchemaError {
 }
 
 #[derive(PartialEq, Eq, Hash, Copy, Clone, Debug)]
-pub(crate) struct PatId(pub(crate) u16);
+pub(crate) struct PatId(pub(crate) u32);
 
 /// Well-known pattern identifiers, always at fixed positions in the pattern list.
 pub(crate) const PAT_NOT_ALLOWED: PatId = PatId(0);
@@ -148,7 +148,7 @@ pub(crate) enum Pat {
 
 // The pattern table and the hash-consing memo hold a lot of these, so keep the flags from
 // growing them.
-const _: () = assert!(std::mem::size_of::<Pat>() == 6);
+const _: () = assert!(std::mem::size_of::<Pat>() == 12);
 
 impl Pat {
     pub(crate) fn flags(&self) -> PatFlags {
@@ -194,7 +194,7 @@ pub(crate) type NameCache = HashMap<(PatId, NameKey), PatId>;
 pub(crate) struct Inner {
     pub(crate) memo: HashMap<Pat, PatId>,
     pub(crate) patterns: Vec<Pat>,
-    pub(crate) span_map: HashMap<u16, Vec<codemap::Span>>,
+    pub(crate) span_map: HashMap<u32, Vec<codemap::Span>>,
     /// The number of patterns the compiled schema itself has; those created by derivation
     /// during validation come after them.
     pub(crate) compiled_len: usize,
@@ -226,7 +226,7 @@ pub(crate) struct Schema {
     datatype_values: Box<[datatype::DatatypeValues]>,
 
     pub(crate) coverage: Option<Box<[Cell<u64>]>>,
-    pub(crate) compile_time_count: u16,
+    pub(crate) compile_time_count: u32,
     /// `names` compiled for matching, at the same indexes.
     matchers: Box<[NameMatcher]>,
     /// The names that `matchers` mention.
@@ -254,7 +254,7 @@ impl Schema {
         } else if inner.patterns.len() >= MAX_PATTERNS {
             Err(Overflow)
         } else {
-            let id = PatId(inner.patterns.len() as u16);
+            let id = PatId(inner.patterns.len() as u32);
             inner.memo.insert(p, id);
             inner.patterns.push(p);
             Ok(id)
@@ -615,11 +615,11 @@ struct SchemaBuilder {
     datatypes: Interner<datatype::Datatypes>,
     datatype_values: Interner<datatype::DatatypeValues>,
     refs: HashMap<PatRef, PatId>,
-    span_map: HashMap<u16, Vec<codemap::Span>>,
+    span_map: HashMap<u32, Vec<codemap::Span>>,
     /// Deferred `(placeholder, target)` pairs where the target was still an
     /// unresolved slot at the time `resolve_ref` was called (mutual recursion).
     deferred: Vec<(PatId, PatId)>,
-    /// Set to true if the pattern limit (2^16) was exceeded during compilation.
+    /// Set if the pattern table or an interner overflowed during compilation.
     overflowed: bool,
 }
 
@@ -648,14 +648,14 @@ impl SchemaBuilder {
     }
 
     fn push(&mut self, p: Pat) -> PatId {
-        if self.patterns.len() > 0xffff {
+        if self.patterns.len() >= MAX_PATTERNS {
             self.overflowed = true;
             return PAT_NOT_ALLOWED;
         }
         if let Some(id) = self.memo.get(&p) {
             *id
         } else {
-            let id = PatId(self.patterns.len() as u16);
+            let id = PatId(self.patterns.len() as u32);
             self.memo.insert(p, id);
             self.patterns.push(Some(p));
             id
@@ -768,11 +768,11 @@ impl SchemaBuilder {
     }
 
     fn reserve_slot(&mut self, define_id: PatRef, _name: &str) -> PatId {
-        if self.patterns.len() > 0xffff {
+        if self.patterns.len() >= MAX_PATTERNS {
             self.overflowed = true;
             return *self.memo.get(&Pat::NotAllowed).unwrap_or(&PatId(0));
         }
-        let pat_id = PatId(self.patterns.len() as u16);
+        let pat_id = PatId(self.patterns.len() as u32);
         self.patterns.push(None);
         self.refs.insert(define_id, pat_id);
         pat_id

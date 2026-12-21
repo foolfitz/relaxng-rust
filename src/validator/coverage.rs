@@ -5,7 +5,7 @@ use std::cell::Cell;
 /// Description of a trackable pattern in the schema.
 pub struct TrackablePattern {
     /// Index of this pattern in the schema's pattern arena.
-    pub pat_id: u16,
+    pub pat_id: u32,
     /// Kind of pattern.
     pub kind: &'static str,
     /// Human-readable name or description.
@@ -22,7 +22,7 @@ pub struct CoverageReport {
 
 impl CoverageReport {
     /// Check whether a specific pattern (by arena index) was covered.
-    pub fn is_covered(&self, pat_id: u16) -> bool {
+    pub fn is_covered(&self, pat_id: u32) -> bool {
         let idx = pat_id as usize;
         idx < self.covered.len() * 64 && (self.covered[idx / 64] >> (idx % 64)) & 1 != 0
     }
@@ -96,16 +96,16 @@ impl Schema {
                 Pat::Text => {
                     // The Text sentinel is always pre-populated; only report it
                     // if the schema actually references it (has source spans).
-                    if !inner.span_map.contains_key(&(i as u16)) {
+                    if !inner.span_map.contains_key(&(i as u32)) {
                         continue;
                     }
                     ("Text", "text".to_string())
                 }
                 _ => continue,
             };
-            let spans = inner.span_map.get(&(i as u16)).cloned().unwrap_or_default();
+            let spans = inner.span_map.get(&(i as u32)).cloned().unwrap_or_default();
             patterns.push(TrackablePattern {
-                pat_id: i as u16,
+                pat_id: i as u32,
                 kind,
                 name,
                 spans,
