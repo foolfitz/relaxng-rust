@@ -676,7 +676,7 @@ impl<S: Sink> Engine<S> {
             untyped_text_span: None,
             text_buffer: String::new(),
             text_buffer_span: None,
-            max_text_buffer: 1024 * 1024,
+            max_text_buffer: infoset::MAX_ATTRIBUTE_VALUE,
             skip_depth: 0,
             sink,
             invalid: false,
@@ -2877,6 +2877,22 @@ mod tests {
             case.errors.borrow()[..],
             [super::ValidatorError::AttributeValueTooLong { .. }]
         );
+    }
+
+    #[test]
+    fn typed_text_has_the_limit_of_an_attribute_value() {
+        let max = super::infoset::MAX_ATTRIBUTE_VALUE;
+        let schema = "start = element r { xsd:base64Binary }";
+        let at_limit = "A".repeat(max);
+        assert_matches!(validate_doc(schema, &format!("<r>{at_limit}</r>")), Ok(()));
+        // The comment splits the text run; the limit is on the whole of it.
+        for doc in [
+            format!("<r>{at_limit}AAAA</r>"),
+            format!("<r>{at_limit}<!---->AAAA</r>"),
+        ] {
+            let errors = validate_doc(schema, &doc).unwrap_err();
+            assert_matches!(&errors[..], [super::ValidatorError::TextBufferOverflow]);
+        }
     }
 
     #[test]

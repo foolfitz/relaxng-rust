@@ -21,7 +21,10 @@ use xml_syntax_reader::{Encoding, ErrorKind, ParseError, QName, Span, Visitor};
 
 const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 const MAX_ATTRIBUTES: usize = 256;
-pub(crate) const MAX_ATTRIBUTE_VALUE: usize = 1024 * 1024;
+/// The longest attribute value, and the longest text run matched against a
+/// datatype, in bytes. Images embedded in ODF parts as base64 text and the
+/// polypath data of large drawings are several MiB long.
+pub(crate) const MAX_ATTRIBUTE_VALUE: usize = 8 * 1024 * 1024;
 /// The deepest element nesting accepted.  Each open element adds to the
 /// validator's pattern table, so this prevents deep documents exhausting it.
 pub(crate) const MAX_ELEMENT_DEPTH: usize = 1024;
